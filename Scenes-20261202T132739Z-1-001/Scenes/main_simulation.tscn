@@ -1,0 +1,56 @@
+[gd_scene format=3 uid="uid://chbojs6y5mbja"]
+
+[ext_resource type="Script" uid="uid://bhkxjx4jujgtq" path="res://Scenes-20261202T132739Z-1-001/Scenes/main_simulation.gd" id="1_main"]
+[ext_resource type="Texture2D" uid="uid://cqo16efiqeknu" path="res://Tilesheet-20261202T132742Z-1-001/Tilesheet/colored_packed.png" id="2_tiles"]
+[ext_resource type="PackedScene" uid="uid://bdq1mibiq7mu1" path="res://Scenes-20261202T132739Z-1-001/Scenes/jellyfish.tscn" id="3_jelly"]
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_cave"]
+texture = ExtResource("2_tiles")
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-8, -8, 8, -8, 8, 8, -8, 8)
+
+[sub_resource type="TileSet" id="TileSet_cave"]
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("TileSetAtlasSource_cave")
+
+[node name="MainSimulation" type="Node2D" unique_id=211580701]
+script = ExtResource("1_main")
+
+[node name="ColorRect" type="ColorRect" parent="." unique_id=1192369220]
+z_index = -2
+offset_left = -1000.0
+offset_top = -1000.0
+offset_right = 4000.0
+offset_bottom = 4000.0
+color = Color(0.0392157, 0.0980392, 0.184314, 1)
+
+[node name="BaseTileMap" type="TileMapLayer" parent="." unique_id=1425569716]
+tile_set = SubResource("TileSet_cave")
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=1776176674]
+position = Vector2(800, 800)
+zoom = Vector2(0.4, 0.4)
+
+[node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=669812477]
+
+[node name="ScoreLabel" type="Label" parent="CanvasLayer" unique_id=955148358]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 500.0
+offset_bottom = 55.0
+theme_override_font_sizes/font_size = 20
+text = "Time: 0.0s | Cave Mapped: 0.0% | Hotspots: 0/4"
+
+[node name="Entities" type="Node2D" parent="." unique_id=114890450]
+
+[node name="Jellyfish" parent="Entities" unique_id=2109626186 instance=ExtResource("3_jelly")]
+
+[node name="Jellyfish2" parent="Entities" unique_id=942278165 instance=ExtResource("3_jelly")]
+
+[node name="Jellyfish3" parent="Entities" unique_id=537247421 instance=ExtResource("3_jelly")]
+
+[node name="Jellyfish4" parent="Entities" unique_id=2098163162 instance=ExtResource("3_jelly")]
+
+[node name="Jellyfish5" parent="Entities" unique_id=1249742733 instance=ExtResource("3_jelly")]
+
+[node name="Jellyfish6" parent="Entities" unique_id=589292455 instance=ExtResource("3_jelly")]

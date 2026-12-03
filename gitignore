@@ -1,0 +1,10 @@
+# Godot generated files
+.godot/
+
+# Temporary files
+*.tmp
+*.log
+
+# IDE files
+.vscode/
+.idea/

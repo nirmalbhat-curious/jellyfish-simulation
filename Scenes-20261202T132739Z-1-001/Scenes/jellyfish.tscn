@@ -1,0 +1,54 @@
+[gd_scene format=3 uid="uid://bdq1mibiq7mu1"]
+
+[ext_resource type="Script" uid="uid://csy00f6tulcew" path="res://Scenes/jellyfish.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://cjg8thwwpirx2" path="res://Sprites/Jellyfish Sprite Sheet.png" id="2_cvath"]
+
+[sub_resource type="Animation" id="Animation_pulse"]
+resource_name = "pulse"
+length = 0.5
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.48),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [7, 8, 9, 10, 11, 7]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_jelly"]
+_data = {
+&"pulse": SubResource("Animation_pulse")
+}
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 6.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_sensor"]
+radius = 40.0
+
+[node name="Jellyfish" type="CharacterBody2D" unique_id=468013471]
+script = ExtResource("1_script")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=446365350]
+texture_filter = 1
+scale = Vector2(3.5, 3.5)
+texture = ExtResource("2_cvath")
+hframes = 7
+vframes = 5
+frame = 7
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Sprite2D" unique_id=2004384822]
+root_node = NodePath("../..")
+libraries/ = SubResource("AnimationLibrary_jelly")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1801458773]
+shape = SubResource("CircleShape2D_body")
+
+[node name="PollutionSensor" type="Area2D" parent="." unique_id=462161394]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="PollutionSensor" unique_id=998454545]
+shape = SubResource("CircleShape2D_sensor")
