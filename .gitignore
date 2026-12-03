@@ -23,4 +23,39 @@ mono_crash.*.json
 /android/
 
 # Dynamic libraries
+~*.dll# Godot 4+ specific ignores
+.godot/
+.import/
+.nomedia
+
+# Export configuration
+export.cfg
+export_credentials.cfg
+
+# Temporary files
+*.tmp
+*.translation
+
+# Mono-specific ignores
+.mono/
+data_*/
+mono_crash.*.json
+
+# Export outputs
+*.exe
+<<<<<<< HEAD
+
+# Android generated files
+/android/
+
+# Dynamic libraries
 ~*.dll
+=======
+# Uncomment if your project does not version PCK files as runtime dependencies.
+# *.pck
+=======
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+>>>>>>> origin
