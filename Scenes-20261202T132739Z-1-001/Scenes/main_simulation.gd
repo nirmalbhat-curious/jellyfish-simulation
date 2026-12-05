@@ -27,6 +27,7 @@ var task_complete: bool = false
 var current_seed: int = 0
 var log_timer: float = 0.0
 var time_series_rows: Array[String] = []
+var frontier_claims: Dictionary = {}
 
 func _ready() -> void:
     current_seed = int(Time.get_unix_time_from_system() / 5.0)
@@ -318,7 +319,7 @@ func get_frontier_cells() -> Array:
 
     return frontiers
 
-func get_nearest_frontier(world_pos: Vector2) -> Vector2:
+func get_nearest_frontier(world_pos: Vector2, requester: Node2D = null) -> Vector2:
     var visited = {}
     var best_frontier = Vector2.ZERO
     var best_score = -INF
@@ -378,9 +379,19 @@ func get_nearest_frontier(world_pos: Vector2) -> Vector2:
                         nearest_distance = distance
                         nearest_point = point
 
-            # Score the region
+                # Score the region
             if nearest_point != Vector2.ZERO:
                 var score = float(region.size()) / (nearest_distance + TILE_SIZE)
+
+                # Penalise regions already targeted by other jellyfish
+                for jelly_id in frontier_claims:
+                    if requester != null and jelly_id == requester.get_instance_id():
+                        continue
+
+                    var claimed_target: Vector2 = frontier_claims[jelly_id]
+
+                    if nearest_point.distance_to(claimed_target) < TILE_SIZE * 8:
+                        score *= 0.4
 
                 if score > best_score:
                     best_score = score
@@ -436,3 +447,10 @@ func get_astar_path(start_world: Vector2, target_world: Vector2) -> PackedVector
         world_path.append(world_point)
 
     return world_path
+
+func claim_frontier(jellyfish: Node2D, target: Vector2) -> void:
+    frontier_claims[jellyfish.get_instance_id()] = target
+
+
+func release_frontier(jellyfish: Node2D) -> void:
+    frontier_claims.erase(jellyfish.get_instance_id())

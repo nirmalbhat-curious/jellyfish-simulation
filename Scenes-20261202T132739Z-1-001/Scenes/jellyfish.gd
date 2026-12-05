@@ -189,10 +189,12 @@ func get_frontier_direction() -> Vector2:
 
     # Select a frontier if we don't have a target
     if frontier_target == Vector2.ZERO:
-        frontier_target = sim.get_nearest_frontier(global_position)
+        frontier_target = sim.get_nearest_frontier(global_position, self)
 
         if frontier_target == Vector2.ZERO:
             return Vector2.ZERO
+
+        sim.claim_frontier(self, frontier_target)
 
         # Calculate an A* path to the selected frontier
         frontier_path = sim.get_astar_path(
@@ -202,6 +204,7 @@ func get_frontier_direction() -> Vector2:
 
         # If no path exists, discard this target
         if frontier_path.is_empty():
+            sim.release_frontier(self)
             frontier_target = Vector2.ZERO
             return Vector2.ZERO
 
@@ -210,6 +213,7 @@ func get_frontier_direction() -> Vector2:
 
     # Check whether the path is complete
     if path_index >= frontier_path.size():
+        sim.release_frontier(self)
         frontier_target = Vector2.ZERO
         frontier_path = PackedVector2Array()
         path_index = 0
@@ -223,6 +227,7 @@ func get_frontier_direction() -> Vector2:
         path_index += 1
 
         if path_index >= frontier_path.size():
+            sim.release_frontier(self)
             frontier_target = Vector2.ZERO
             frontier_path = PackedVector2Array()
             path_index = 0
