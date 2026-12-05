@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bdq1mibiq7mu1"]
 
-[ext_resource type="Script" uid="uid://csy00f6tulcew" path="res://Scenes/jellyfish.gd" id="1_script"]
-[ext_resource type="Texture2D" uid="uid://cjg8thwwpirx2" path="res://Sprites/Jellyfish Sprite Sheet.png" id="2_cvath"]
+[ext_resource type="Script" uid="uid://csy00f6tulcew" path="res://Scenes-20261202T132739Z-1-001/Scenes/jellyfish.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://cjg8thwwpirx2" path="res://Sprites-20261202T132739Z-1-001/Sprites/Jellyfish Sprite Sheet.png" id="2_cvath"]
 
 [sub_resource type="Animation" id="Animation_pulse"]
 resource_name = "pulse"
