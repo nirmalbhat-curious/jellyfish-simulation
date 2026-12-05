@@ -6,7 +6,7 @@ extends Node2D
 @onready var score_label: Label = $CanvasLayer/ScoreLabel
 @export_range(35,65) var rock_density: int = 47
 @export_range(1, 30) var total_hotspots: int = 8
-@export_range(1, 50) var jellyfish_count: int = 10
+@export_range(1, 50) var jellyfish_count: int = 5
 @export var jellyfish_scene: PackedScene = preload("res://Scenes-20261202T132739Z-1-001/Scenes/jellyfish.tscn")
 @export var target_map_percent: float = 95.0
 
@@ -28,6 +28,8 @@ var current_seed: int = 0
 var log_timer: float = 0.0
 var time_series_rows: Array[String] = []
 var frontier_claims: Dictionary = {}
+var voronoi_seed_positions: Dictionary = {}
+var voronoi_territory_cells: Dictionary = {}
 
 func _ready() -> void:
     current_seed = int(Time.get_unix_time_from_system() / 5.0)
@@ -38,6 +40,15 @@ func _ready() -> void:
     generate_cave()
     spawn_jellyfish()
     place_jelly_in_open_water()
+
+    # Store initial positions for Voronoi territories
+    voronoi_seed_positions.clear()
+
+    for jelly in get_tree().get_nodes_in_group("jellyfish_swarm"):
+        voronoi_seed_positions[jelly.get_instance_id()] = jelly.global_position
+
+    generate_voronoi_territories()
+
     spawn_pollution_hotspots(total_hotspots)
     
 
@@ -454,3 +465,222 @@ func claim_frontier(jellyfish: Node2D, target: Vector2) -> void:
 
 func release_frontier(jellyfish: Node2D) -> void:
     frontier_claims.erase(jellyfish.get_instance_id())
+
+func get_nearest_jellyfish(position: Vector2, requester: Node2D) -> Node2D:
+    var nearest_jellyfish: Node2D = null
+    var shortest_distance = INF
+
+    for jelly in get_tree().get_nodes_in_group("jellyfish_swarm"):
+        if jelly == requester:
+            continue
+
+        var distance = position.distance_to(jelly.global_position)
+
+        if distance < shortest_distance:
+            shortest_distance = distance
+            nearest_jellyfish = jelly
+
+    return nearest_jellyfish
+
+func is_in_own_voronoi_region(position: Vector2, requester: Node2D) -> bool:
+    var own_id = requester.get_instance_id()
+
+    if not voronoi_seed_positions.has(own_id):
+        return false
+
+    var own_seed: Vector2 = voronoi_seed_positions[own_id]
+    var own_distance = position.distance_to(own_seed)
+
+    for jelly_id in voronoi_seed_positions:
+        if jelly_id == own_id:
+            continue
+
+        var other_seed: Vector2 = voronoi_seed_positions[jelly_id]
+        var other_distance = position.distance_to(other_seed)
+
+        if other_distance < own_distance:
+            return false
+
+    return true
+
+func get_voronoi_target(requester: Node2D) -> Vector2:
+    var visited = {}
+    var best_target = Vector2.ZERO
+    var best_score = -INF
+
+    var directions = [
+        Vector2i(1, 0),
+        Vector2i(-1, 0),
+        Vector2i(0, 1),
+        Vector2i(0, -1)
+    ]
+
+    # Find connected unexplored regions
+    for x in range(1, MAP_WIDTH - 1):
+        for y in range(1, MAP_HEIGHT - 1):
+
+            var start = Vector2i(x, y)
+
+            if cave_grid[x][y] != 0 or visited.has(start):
+                continue
+
+            if not is_in_own_voronoi_region(
+                Vector2(x, y) * TILE_SIZE, requester
+            ):
+                continue
+
+            var queue: Array[Vector2i] = [start]
+            var region: Array[Vector2i] = []
+            visited[start] = true
+
+            # Flood-fill the region
+            while not queue.is_empty():
+                var current = queue.pop_front()
+                region.append(current)
+
+                for dir in directions:
+                    var next = current + dir
+
+                    if next.x < 1 or next.x >= MAP_WIDTH - 1:
+                        continue
+                    if next.y < 1 or next.y >= MAP_HEIGHT - 1:
+                        continue
+
+                    if visited.has(next):
+                        continue
+
+                    if cave_grid[next.x][next.y] != 0:
+                        continue
+
+                    var next_position = Vector2(next.x, next.y) * TILE_SIZE
+
+                    if not is_in_own_voronoi_region(next_position, requester):
+                        continue
+
+                    visited[next] = true
+                    queue.append(next)
+
+            # Find the closest cell in this region
+            var nearest_point = Vector2.ZERO
+            var nearest_distance = INF
+
+            for cell in region:
+                var point = Vector2(cell.x, cell.y) * TILE_SIZE
+                var distance = requester.global_position.distance_to(point)
+
+                if distance < nearest_distance:
+                    nearest_distance = distance
+                    nearest_point = point
+
+            # Score the region
+            if nearest_point != Vector2.ZERO:
+                var score = float(region.size()) / (
+                    nearest_distance + TILE_SIZE
+                )
+
+                if score > best_score:
+                    best_score = score
+                    best_target = nearest_point
+
+    return best_target
+
+
+func generate_voronoi_territories() -> void:
+    voronoi_territory_cells.clear()
+
+    # Create an empty territory for every jellyfish
+    for jelly_id in voronoi_seed_positions:
+        voronoi_territory_cells[jelly_id] = []
+
+    # Assign every water cell to its nearest jellyfish
+    for x in range(1, MAP_WIDTH - 1):
+        for y in range(1, MAP_HEIGHT - 1):
+
+            if cave_grid[x][y] == 1:
+                continue
+
+            var cell_position = Vector2(x, y) * TILE_SIZE
+            var nearest_id = -1
+            var shortest_distance = INF
+
+            for jelly_id in voronoi_seed_positions:
+                var seed_position: Vector2 = voronoi_seed_positions[jelly_id]
+                var distance = cell_position.distance_to(seed_position)
+
+                if distance < shortest_distance:
+                    shortest_distance = distance
+                    nearest_id = jelly_id
+
+            if nearest_id != -1:
+                voronoi_territory_cells[nearest_id].append(Vector2i(x, y))
+
+    print("Voronoi territories generated: ", voronoi_territory_cells.size())
+
+func get_territory_coverage(jelly_id: int) -> float:
+    if not voronoi_territory_cells.has(jelly_id):
+        return 0.0
+
+    var territory: Array = voronoi_territory_cells[jelly_id]
+
+    if territory.is_empty():
+        return 100.0
+
+    var explored_cells = 0
+
+    for cell in territory:
+        if cave_grid[cell.x][cell.y] == 2:
+            explored_cells += 1
+
+    return (float(explored_cells) / territory.size()) * 100.0
+
+func reassign_voronoi_territory(requester: Node2D) -> bool:
+    var requester_id = requester.get_instance_id()
+
+    var best_destination_id = -1
+    var largest_unexplored_count = 0
+    var best_cell = Vector2i(-1, -1)
+    var best_cell_distance = -INF
+
+    # Find the territory with the most unexplored water
+    for jelly_id in voronoi_territory_cells:
+        if jelly_id == requester_id:
+            continue
+
+        var territory: Array = voronoi_territory_cells[jelly_id]
+        var unexplored_count = 0
+        var candidate_cell = Vector2i(-1, -1)
+        var farthest_distance = -INF
+
+        for cell in territory:
+            if cave_grid[cell.x][cell.y] != 0:
+                continue
+
+            unexplored_count += 1
+
+            var seed_position: Vector2 = voronoi_seed_positions[jelly_id]
+            var cell_position = Vector2(cell.x, cell.y) * TILE_SIZE
+            var distance = cell_position.distance_to(seed_position)
+
+            if distance > farthest_distance:
+                farthest_distance = distance
+                candidate_cell = cell
+
+        if unexplored_count > largest_unexplored_count:
+            largest_unexplored_count = unexplored_count
+            best_destination_id = jelly_id
+            best_cell = candidate_cell
+            best_cell_distance = farthest_distance
+
+    if best_destination_id == -1:
+        return false
+
+    # Move the requester's seed into the selected unexplored territory
+    var new_position = (Vector2(best_cell) + Vector2(0.5, 0.5)) * TILE_SIZE
+    voronoi_seed_positions[requester_id] = new_position
+
+    # Recalculate all territory boundaries
+    generate_voronoi_territories()
+
+    print("Jellyfish reassigned to a new Voronoi territory.")
+
+    return true

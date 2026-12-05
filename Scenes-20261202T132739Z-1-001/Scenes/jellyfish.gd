@@ -5,7 +5,7 @@ extends CharacterBody2D
 @export var drag: float = 2.5
 @export var is_coordinated: bool = true
 @export_enum("Random Walk", "Lawn Mower", "Frontier-Based", "Voronoi-Based")
-var search_algorithm: int = 2
+var search_algorithm: int = 3
 @export var seperation_dist: float = 220.0
 @export var sensor_range: float = 350.0
 @export var turn_speed: float = 4.0
@@ -23,6 +23,9 @@ var lawn_turning: bool = false
 var frontier_target: Vector2 = Vector2.ZERO
 var frontier_path: PackedVector2Array = PackedVector2Array()
 var path_index: int = 0
+var voronoi_target: Vector2 = Vector2.ZERO
+var voronoi_path: PackedVector2Array = PackedVector2Array()
+var voronoi_path_index: int = 0
 var current_speed: float = 0.0
 var is_contracting: bool = false
 
@@ -81,8 +84,10 @@ func _physics_process(delta: float) -> void:
             heading_direction = frontier_force
 
     elif search_algorithm == 3:
-        # Voronoi-Based (we will implement this later)
-        pass
+        var voronoi_force = get_voronoi_direction()
+
+        if voronoi_force != Vector2.ZERO:
+            heading_direction = voronoi_force
 
     velocity = heading_direction * current_speed
     if velocity.length() > 5.0:
@@ -234,5 +239,65 @@ func get_frontier_direction() -> Vector2:
             return Vector2.ZERO
 
         waypoint = frontier_path[path_index]
+
+    return (waypoint - global_position).normalized()
+
+func get_voronoi_direction() -> Vector2:
+    var sim = get_tree().get_first_node_in_group("simulation_manager")
+
+    if sim == null:
+        return Vector2.ZERO
+
+    # Select a target if we don't have one
+    if voronoi_target == Vector2.ZERO:
+
+        # Reassign if the current territory is sufficiently explored
+        var coverage = sim.get_territory_coverage(get_instance_id())
+
+        if coverage >= 85.0:
+            var reassigned = sim.reassign_voronoi_territory(self)
+
+            if not reassigned:
+                    return Vector2.ZERO
+
+        voronoi_target = sim.get_voronoi_target(self)
+
+        if voronoi_target == Vector2.ZERO:
+            return Vector2.ZERO
+
+
+        # Calculate an A* path
+        voronoi_path = sim.get_astar_path(
+            global_position,
+            voronoi_target
+        )
+
+        if voronoi_path.is_empty():
+            voronoi_target = Vector2.ZERO
+            return Vector2.ZERO
+
+        voronoi_path_index = 1 if voronoi_path.size() > 1 else 0
+
+    # Check whether the path is complete
+    if voronoi_path_index >= voronoi_path.size():
+        voronoi_target = Vector2.ZERO
+        voronoi_path = PackedVector2Array()
+        voronoi_path_index = 0
+        return Vector2.ZERO
+
+    # Get the next waypoint
+    var waypoint = voronoi_path[voronoi_path_index]
+
+    # Move to the next waypoint when close enough
+    if global_position.distance_to(waypoint) < sim.TILE_SIZE * 0.35:
+        voronoi_path_index += 1
+
+        if voronoi_path_index >= voronoi_path.size():
+            voronoi_target = Vector2.ZERO
+            voronoi_path = PackedVector2Array()
+            voronoi_path_index = 0
+            return Vector2.ZERO
+
+        waypoint = voronoi_path[voronoi_path_index]
 
     return (waypoint - global_position).normalized()
