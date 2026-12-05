@@ -5,7 +5,7 @@ extends CharacterBody2D
 @export var drag: float = 2.5
 @export var is_coordinated: bool = true
 @export_enum("Random Walk", "Lawn Mower", "Frontier-Based", "Voronoi-Based")
-var search_algorithm: int = 0
+var search_algorithm: int = 2
 @export var seperation_dist: float = 220.0
 @export var sensor_range: float = 350.0
 @export var turn_speed: float = 4.0
@@ -16,6 +16,13 @@ var search_algorithm: int = 0
 
 var internal_timer: float = 0.0
 var heading_direction: Vector2 = Vector2.RIGHT
+var lawn_direction: float = 1.0
+var lawn_row_spacing: float = 120.0
+var lawn_target_y: float = -1.0
+var lawn_turning: bool = false
+var frontier_target: Vector2 = Vector2.ZERO
+var frontier_path: PackedVector2Array = PackedVector2Array()
+var path_index: int = 0
 var current_speed: float = 0.0
 var is_contracting: bool = false
 
@@ -61,17 +68,17 @@ func _physics_process(delta: float) -> void:
         pass
 
     elif search_algorithm == 1:
-        # Lawn Mower (we will implement this later)
-        pass
+        var lawn_force = get_lawn_mower_direction()
+        heading_direction = heading_direction.lerp(
+            lawn_force,
+            turn_speed * delta
+        ).normalized()
 
     elif search_algorithm == 2:
-        # Frontier-Based
-        var explore_force = get_swarm_steering()
-        if explore_force != Vector2.ZERO:
-            heading_direction = heading_direction.lerp(
-                explore_force.normalized(),
-                turn_speed * delta
-            ).normalized()
+        var frontier_force = get_frontier_direction()
+
+        if frontier_force != Vector2.ZERO:
+            heading_direction = frontier_force
 
     elif search_algorithm == 3:
         # Voronoi-Based (we will implement this later)
@@ -86,39 +93,45 @@ func _physics_process(delta: float) -> void:
     if collision:
         heading_direction = heading_direction.bounce(collision.get_normal()).normalized()
 
+
 func get_swarm_steering() -> Vector2:
     var seperation: Vector2 = Vector2.ZERO
     var cohesion: Vector2 = Vector2.ZERO
     var neighbour_count: int = 0
-    
+
     for peer in get_tree().get_nodes_in_group("jellyfish_swarm"):
         if peer == self or peer.is_coordinated != is_coordinated:
             continue
+
         var dist = global_position.distance_to(peer.global_position)
+
         if dist < sensor_range:
             neighbour_count += 1
             cohesion += peer.global_position
-            
+
             if dist < seperation_dist and dist > 0:
                 var push = (global_position - peer.global_position).normalized()
                 seperation += push * ((seperation_dist - dist) / seperation_dist)
-            
+
     if neighbour_count > 0:
         var centre_of_mass = cohesion / neighbour_count
         cohesion = (centre_of_mass - global_position).normalized()
-        
+
     var explore_pull := Vector2.ZERO
     var sim = get_tree().get_first_node_in_group("simulation_manager")
+
     if sim and sim.has_method("get_unmapped_water_direction"):
         explore_pull = sim.get_unmapped_water_direction(global_position)
-        
+
     var hotspot_pull := Vector2.ZERO
+
     for spot in get_tree().get_nodes_in_group("pollution_hotspots"):
         if not spot.get_meta("found", false):
             var dist = global_position.distance_to(spot.global_position)
+
             if dist < 280.0:
                 hotspot_pull += (spot.global_position - global_position).normalized()
-                
+
     return (seperation * 3.0) + (cohesion * 0.15) + (explore_pull * 2.5) + (hotspot_pull * 4.0)
 
 func _on_sensor_area_entered(area: Area2D) -> void:
@@ -131,3 +144,90 @@ func _on_sensor_area_entered(area: Area2D) -> void:
             rect.color.a = 0.6
             
         get_tree().call_group("simulation_manager", "register_hotspot_found")
+
+func get_lawn_mower_direction() -> Vector2:
+    var sim = get_tree().get_first_node_in_group("simulation_manager")
+
+    if sim == null:
+        return heading_direction
+
+    var left_bound = 80.0
+    var right_bound = float(sim.MAP_WIDTH * sim.TILE_SIZE - 80)
+    var bottom_bound = float(sim.MAP_HEIGHT * sim.TILE_SIZE - 80)
+
+    if lawn_target_y < 0:
+        lawn_target_y = global_position.y
+
+    # Check whether a horizontal sweep has reached an edge
+    if not lawn_turning:
+        if lawn_direction > 0 and global_position.x >= right_bound:
+            lawn_direction = -1.0
+            lawn_target_y = min(lawn_target_y + lawn_row_spacing, bottom_bound)
+            lawn_turning = true
+
+        elif lawn_direction < 0 and global_position.x <= left_bound:
+            lawn_direction = 1.0
+            lawn_target_y = min(lawn_target_y + lawn_row_spacing, bottom_bound)
+            lawn_turning = true
+
+    # Finish the vertical transition
+    if lawn_turning and abs(global_position.y - lawn_target_y) < 15:
+        lawn_turning = false
+
+    var vertical_direction = 0.0
+
+    if lawn_turning:
+        vertical_direction = sign(lawn_target_y - global_position.y)
+
+    return Vector2(lawn_direction, vertical_direction * 1.5).normalized()
+
+func get_frontier_direction() -> Vector2:
+    var sim = get_tree().get_first_node_in_group("simulation_manager")
+
+    if sim == null:
+        return Vector2.ZERO
+
+    # Select a frontier if we don't have a target
+    if frontier_target == Vector2.ZERO:
+        frontier_target = sim.get_nearest_frontier(global_position)
+
+        if frontier_target == Vector2.ZERO:
+            return Vector2.ZERO
+
+        # Calculate an A* path to the selected frontier
+        frontier_path = sim.get_astar_path(
+            global_position,
+            frontier_target
+        )
+
+        # If no path exists, discard this target
+        if frontier_path.is_empty():
+            frontier_target = Vector2.ZERO
+            return Vector2.ZERO
+
+        # Skip the starting position
+        path_index = 1 if frontier_path.size() > 1 else 0
+
+    # Check whether the path is complete
+    if path_index >= frontier_path.size():
+        frontier_target = Vector2.ZERO
+        frontier_path = PackedVector2Array()
+        path_index = 0
+        return Vector2.ZERO
+
+    # Get the next waypoint
+    var waypoint = frontier_path[path_index]
+
+    # Move to the next waypoint when close enough
+    if global_position.distance_to(waypoint) < sim.TILE_SIZE * 0.35:
+        path_index += 1
+
+        if path_index >= frontier_path.size():
+            frontier_target = Vector2.ZERO
+            frontier_path = PackedVector2Array()
+            path_index = 0
+            return Vector2.ZERO
+
+        waypoint = frontier_path[path_index]
+
+    return (waypoint - global_position).normalized()

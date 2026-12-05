@@ -284,3 +284,155 @@ func export_csv_data(final_map_percent: float) -> void:
         ts_file.close()
         
     print("Saved CSV files to: ", ProjectSettings.globalize_path("user://"))
+
+func get_frontier_cells() -> Array:
+    var frontiers: Array = []
+
+    for x in range(1, MAP_WIDTH - 1):
+        for y in range(1, MAP_HEIGHT - 1):
+
+            # Look for unexplored water
+            if cave_grid[x][y] != 0:
+                continue
+
+            # Check its four neighbouring cells
+            var has_mapped_neighbour = false
+
+            var directions = [
+                Vector2i(1, 0),
+                Vector2i(-1, 0),
+                Vector2i(0, 1),
+                Vector2i(0, -1)
+            ]
+
+            for dir in directions:
+                var nx = x + dir.x
+                var ny = y + dir.y
+
+                if cave_grid[nx][ny] == 2:
+                    has_mapped_neighbour = true
+                    break
+
+            if has_mapped_neighbour:
+                frontiers.append(Vector2(x * TILE_SIZE, y * TILE_SIZE))
+
+    return frontiers
+
+func get_nearest_frontier(world_pos: Vector2) -> Vector2:
+    var visited = {}
+    var best_frontier = Vector2.ZERO
+    var best_score = -INF
+
+    var directions = [
+        Vector2i(1, 0),
+        Vector2i(-1, 0),
+        Vector2i(0, 1),
+        Vector2i(0, -1)
+    ]
+
+    # Find connected unexplored regions
+    for x in range(1, MAP_WIDTH - 1):
+        for y in range(1, MAP_HEIGHT - 1):
+
+            var start = Vector2i(x, y)
+
+            if cave_grid[x][y] != 0 or visited.has(start):
+                continue
+
+            var queue: Array[Vector2i] = [start]
+            var region: Array[Vector2i] = []
+            visited[start] = true
+
+            # Flood-fill the unexplored region
+            while not queue.is_empty():
+                var current = queue.pop_front()
+                region.append(current)
+
+                for dir in directions:
+                    var next = current + dir
+
+                    if cave_grid[next.x][next.y] == 0 and not visited.has(next):
+                        visited[next] = true
+                        queue.append(next)
+
+            # Find the closest accessible frontier in this region
+            var nearest_point = Vector2.ZERO
+            var nearest_distance = INF
+
+            for cell in region:
+                var has_mapped_neighbour = false
+
+                for dir in directions:
+                    var nx = cell.x + dir.x
+                    var ny = cell.y + dir.y
+
+                    if cave_grid[nx][ny] == 2:
+                        has_mapped_neighbour = true
+                        break
+
+                if has_mapped_neighbour:
+                    var point = Vector2(cell.x, cell.y) * TILE_SIZE
+                    var distance = world_pos.distance_to(point)
+
+                    if distance < nearest_distance:
+                        nearest_distance = distance
+                        nearest_point = point
+
+            # Score the region
+            if nearest_point != Vector2.ZERO:
+                var score = float(region.size()) / (nearest_distance + TILE_SIZE)
+
+                if score > best_score:
+                    best_score = score
+                    best_frontier = nearest_point
+
+    return best_frontier
+
+func get_astar_path(start_world: Vector2, target_world: Vector2) -> PackedVector2Array:
+    var astar = AStarGrid2D.new()
+
+    # Configure the grid
+    astar.region = Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT)
+    astar.cell_size = Vector2(TILE_SIZE, TILE_SIZE)
+    astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+
+    astar.update()
+
+    # Mark rock walls as blocked
+    for x in range(MAP_WIDTH):
+        for y in range(MAP_HEIGHT):
+            if cave_grid[x][y] == 1:
+                astar.set_point_solid(Vector2i(x, y), true)
+
+    # Convert world positions into grid coordinates
+    var start_cell = Vector2i(
+        int(start_world.x / TILE_SIZE),
+        int(start_world.y / TILE_SIZE)
+    )
+
+    var target_cell = Vector2i(
+        int(target_world.x / TILE_SIZE),
+        int(target_world.y / TILE_SIZE)
+    )
+
+    # Check whether the positions are inside the grid
+    if not astar.region.has_point(start_cell):
+        return PackedVector2Array()
+
+    if not astar.region.has_point(target_cell):
+        return PackedVector2Array()
+
+    # Calculate the path
+    var grid_path = astar.get_id_path(start_cell, target_cell)
+
+    # Convert grid coordinates into world positions
+    var world_path = PackedVector2Array()
+
+    for point in grid_path:
+        var world_point = (
+            Vector2(point) + Vector2(0.5, 0.5)
+        ) * TILE_SIZE
+
+        world_path.append(world_point)
+
+    return world_path
